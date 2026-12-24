@@ -23,8 +23,8 @@ replace_once(
     'function applyOpening(d,filename){\n  let previousState=JSON.parse(JSON.stringify(state));\n  let ps=d.products',
     'snapshot previo de apertura')
 replace_once(
-    "  document.getElementById('openingInfo').innerHTML='<p class=\\"usd\\">Apertura cargada: '+state.products.length+' productos</p>';\n  persist();renderAll();\n}",
-    "  if(!persist()){\n    // No presentar la apertura como cargada si el almacenamiento rechazó el guardado.\n    state=previousState;\n    renderAll();\n    return;\n  }\n  document.getElementById('openingInfo').innerHTML='<p class=\\"usd\\">Apertura cargada: '+state.products.length+' productos</p>';\n  renderAll();\n}",
+    "  document.getElementById('openingInfo').innerHTML='<p class=\"usd\">Apertura cargada: '+state.products.length+' productos</p>';\n  persist();renderAll();\n}",
+    "  if(!persist()){\n    // No presentar la apertura como cargada si el almacenamiento rechazó el guardado.\n    state=previousState;\n    renderAll();\n    return;\n  }\n  document.getElementById('openingInfo').innerHTML='<p class=\"usd\">Apertura cargada: '+state.products.length+' productos</p>';\n  renderAll();\n}",
     'rollback de apertura')
 
 replacements = [
