@@ -227,25 +227,47 @@ for app_name, stem in (('Administrador', 'admin-icon'), ('Dependiente', 'dependi
     manifest_path = app_dir / 'manifest.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     manifest['icons'] = icon_entries
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
     sw_path = app_dir / ('service-worker.js' if app_name == 'Administrador' else 'sw.js')
     sw_code = sw_path.read_text(encoding='utf-8')
-    core_line = next((line for line in sw_code.splitlines() if line.startswith('const CORE=')), None)
-    if core_line is None:
-        raise SystemExit(f'No se encontró CORE en el service worker de {app_name}')
+    core_match = re.search(r"^const CORE=(\[[^\n]*\]);?$", sw_code, re.M)
+    if not core_match:
+        raise SystemExit(f'No se encontró una lista CORE válida en {app_name}')
+    core_items = re.findall(r"'([^']*)'", core_match.group(1))
+    if not core_items:
+        raise SystemExit(f'La lista CORE de {app_name} está vacía o mal formada.')
     for icon_name in (f'{stem}-192.png', f'{stem}-512.png'):
-        if f"'./{icon_name}'" not in core_line:
-            core_line = core_line[:-2] + f",'./{icon_name}']"
-    sw_code = sw_code.replace(next(line for line in sw_code.splitlines() if line.startswith('const CORE=')), core_line, 1)
+        relative = './' + icon_name
+        if relative not in core_items:
+            core_items.append(relative)
+    new_core = 'const CORE=[' + ','.join(repr(item) for item in core_items) + ']'
+    sw_code = sw_code[:core_match.start()] + new_core + sw_code[core_match.end():]
     sw_path.write_text(sw_code, encoding='utf-8')
+
     page_path = app_dir / 'index.html'
     page = page_path.read_text(encoding='utf-8')
     if app_name == 'Administrador':
         page = page.replace('<link rel="apple-touch-icon" href="./demo-icon.svg">',
                             '<link rel="apple-touch-icon" href="./admin-icon-192.png">')
-    else:
-        if '<link rel="apple-touch-icon"' not in page:
-            page = page.replace('<link rel="manifest" href="manifest.json">',
-                                '<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="./dependiente-icon-192.png">', 1)
+    elif '<link rel="apple-touch-icon"' not in page:
+        page = page.replace('<link rel="manifest" href="manifest.json">',
+                            '<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="./dependiente-icon-192.png">', 1)
     page_path.write_text(page, encoding='utf-8')
-print('OK: iconos personalizados 192/512 incorporados a manifests y caché offline de ambas PWA.')
+
+# Final validation MUST run after every manifest and service-worker modification.
+for app_name in ('Administrador', 'Dependiente'):
+    app_dir = root / app_name
+    manifest = json.loads((app_dir / 'manifest.json').read_text(encoding='utf-8'))
+    for icon in manifest.get('icons', []):
+        if not (app_dir / icon['src']).is_file():
+            raise SystemExit(f"Icono declarado pero ausente en {app_name}: {icon['src']}")
+    sw_path = app_dir / ('service-worker.js' if app_name == 'Administrador' else 'sw.js')
+    subprocess.run(['node', '--check', str(sw_path)], check=True)
+    page = (app_dir / 'index.html').read_text(encoding='utf-8')
+    for i, script in enumerate(re.findall(r'<script\b[^>]*>(.*?)</script>', page, re.S | re.I)):
+        if script.strip():
+            tmp = Path('/tmp') / f'lbdlh_final_{app_name.lower()}_{i}.js'
+            tmp.write_text(script, encoding='utf-8')
+            subprocess.run(['node', '--check', str(tmp)], check=True)
+print('OK FINAL: manifests JSON, iconos declarados, JavaScript de ambas PWA y service workers validados después de todos los cambios.')
