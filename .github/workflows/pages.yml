@@ -1,4 +1,4 @@
-# Temporary demo workflow refresh: deploys only fictional test data and packages both repaired PWAs.
+# Temporary demo workflow refresh: deploys fictional test data and packages both repaired PWAs with custom icons.
 name: Publish and audit LBDLH demo PWAs to GitHub Pages
 on:
   push:
@@ -31,9 +31,12 @@ jobs:
       - name: Prepare, repair and syntax-check the two PWAs
         run: |
           test -f LBDLH_PWA_TEST_DUAL_20261224.zip
+          test -s admin-icon-192.png
+          test -s admin-icon-512.png
+          test -s dependiente-icon-192.png
+          test -s dependiente-icon-512.png
           rm -rf site stage
           mkdir -p site stage
-          # The source archive is a wrapper containing the actual dual-PWA ZIP.
           unzip -q LBDLH_PWA_TEST_DUAL_20261224.zip -d stage
           inner_zip="$(find stage -type f -name '*.zip' -print -quit)"
           if [ -n "$inner_zip" ]; then
@@ -43,11 +46,12 @@ jobs:
           fi
           test -f site/Administrador/index.html
           test -f site/Dependiente/index.html
-          # Vendor the spreadsheet engine at build time; the installed app will not need the CDN.
           curl --fail --location --retry 3 "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" -o site/Administrador/xlsx.full.min.js
           test -s site/Administrador/xlsx.full.min.js
           cp admin-icon-192.png admin-icon-512.png site/Administrador/
           cp dependiente-icon-192.png dependiente-icon-512.png site/Dependiente/
+          test -s site/Administrador/admin-icon-192.png
+          test -s site/Dependiente/dependiente-icon-192.png
           python3 .github/scripts/repair_pwa.py site
           (cd site && zip -qr ../LBDLH_PWA_DUAL_REPARADO.zip .)
           test -s LBDLH_PWA_DUAL_REPARADO.zip
