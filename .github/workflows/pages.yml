@@ -31,9 +31,12 @@ jobs:
           mkdir -p site stage
           # The source archive is a wrapper containing the actual dual-PWA ZIP.
           unzip -q LBDLH_PWA_TEST_DUAL_20261224.zip -d stage
-          inner_zip="$(find stage -maxdepth 2 -type f -name '*.zip' | head -n 1)"
-          test -n "$inner_zip"
-          unzip -q "$inner_zip" -d site
+          inner_zip="$(find stage -type f -name '*.zip' -print -quit)"
+          if [ -n "$inner_zip" ]; then
+            unzip -q "$inner_zip" -d site
+          else
+            cp -a stage/. site/
+          fi
           test -f site/Administrador/index.html
           test -f site/Dependiente/index.html
           # Vendor the spreadsheet engine at build time; the installed app will not need the CDN.
