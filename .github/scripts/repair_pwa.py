@@ -95,3 +95,112 @@ for app in ('Administrador', 'Dependiente'):
     sw_file = root / app / ('service-worker.js' if app == 'Administrador' else 'sw.js')
     subprocess.run(['node', '--check', str(sw_file)], check=True)
 print('OK: correcciones de persistencia y caché aplicadas; scripts y service workers superan node --check.')
+
+
+# Add a user-controlled update flow to both installed PWAs.
+# App data (localStorage / IndexedDB) is deliberately never cleared or migrated here.
+UPDATE_WIDGET = r"""
+<style>
+#lbdlhUpdatePanel{position:fixed;right:12px;bottom:12px;z-index:9999;display:flex;flex-direction:column;align-items:flex-end;gap:6px;font:12px system-ui;max-width:min(92vw,300px)}
+#lbdlhUpdatePanel button{border:0;border-radius:10px;padding:10px 13px;background:#123b78;color:#fff;font-weight:700;box-shadow:0 3px 12px #0003}
+#lbdlhUpdatePanel button[hidden]{display:none}
+#lbdlhUpdateStatus{background:#fff;color:#14213d;border:1px solid #cbd5e1;border-radius:9px;padding:7px 10px;box-shadow:0 2px 8px #0002;text-align:right}
+</style>
+<div id="lbdlhUpdatePanel" aria-live="polite">
+  <div id="lbdlhUpdateStatus">Actualizaciones: listas para comprobar</div>
+  <button id="lbdlhCheckUpdate" type="button">Buscar actualización</button>
+  <button id="lbdlhApplyUpdate" type="button" hidden>Actualizar ahora</button>
+</div>
+<script>
+(()=>{
+ const status=document.getElementById('lbdlhUpdateStatus');
+ const check=document.getElementById('lbdlhCheckUpdate');
+ const apply=document.getElementById('lbdlhApplyUpdate');
+ let registration=null,refreshing=false;
+ const say=t=>{status.textContent=t};
+ const sync=()=>{
+   const waiting=registration&&registration.waiting;
+   apply.hidden=!waiting;
+   check.hidden=!!waiting;
+   if(waiting)say('Hay una actualización lista. Tus datos se conservarán.');
+ };
+ if(!('serviceWorker' in navigator)){say('Actualización automática no disponible en este navegador.');check.disabled=true;return;}
+ navigator.serviceWorker.ready.then(reg=>{
+   registration=reg;
+   sync();
+   reg.addEventListener('updatefound',()=>{
+     const worker=reg.installing;
+     if(!worker)return;
+     say('Descargando actualización…');
+     worker.addEventListener('statechange',()=>{
+       if(worker.state==='installed'){
+         if(navigator.serviceWorker.controller){say('Actualización lista para instalar.');sync();}
+         else say('Aplicación preparada para uso offline.');
+       }
+     });
+   });
+ }).catch(()=>say('No se pudo comprobar el servicio de actualización.'));
+ check.addEventListener('click',async()=>{
+   if(!navigator.onLine){say('Conéctate a Internet para buscar actualizaciones.');return;}
+   check.disabled=true;say('Buscando una versión nueva…');
+   try{
+     if(!registration)registration=await navigator.serviceWorker.ready;
+     await registration.update();
+     setTimeout(()=>{
+       sync();
+       if(!registration.waiting&&!registration.installing)say('La aplicación ya está actualizada.');
+       check.disabled=false;
+     },1200);
+   }catch(e){say('No se pudo buscar. Comprueba tu conexión e inténtalo otra vez.');check.disabled=false;}
+ });
+ apply.addEventListener('click',()=>{
+   if(!registration||!registration.waiting){sync();return;}
+   if(!confirm('Se instalará la actualización y la aplicación se reiniciará. Las ventas, el inventario y los demás datos guardados no se borrarán. ¿Continuar?'))return;
+   say('Aplicando actualización…');
+   registration.waiting.postMessage({type:'LBDLH_SKIP_WAITING'});
+ });
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{
+   if(refreshing)return;
+   refreshing=true;
+   location.reload();
+ });
+ window.addEventListener('online',()=>{if(registration)say('Conexión disponible. Puedes buscar actualizaciones.');});
+})();
+</script>
+"""
+
+def add_update_widget(app_name: str, sw_name: str, cache_name: str):
+    page = root / app_name / 'index.html'
+    source = page.read_text(encoding='utf-8')
+    if 'lbdlhUpdatePanel' not in source:
+        if source.count('</body>') != 1:
+            raise SystemExit(f'No se reconoce el cierre de body en {app_name}.')
+        source = source.replace('</body>', UPDATE_WIDGET + '\\n</body>', 1)
+        page.write_text(source, encoding='utf-8')
+    sw = root / app_name / sw_name
+    code = sw.read_text(encoding='utf-8')
+    # New cache generation makes the browser download the revised app shell.
+    if code.count(cache_name) != 1:
+        raise SystemExit(f'No se reconoce la versión de caché de {app_name}.')
+    next_cache = cache_name + '-r2'
+    code = code.replace(cache_name, next_cache, 1)
+    code = code.replace(".then(()=>self.skipWaiting())", "")
+    if "LBDLH_SKIP_WAITING" not in code:
+        code += "\\nself.addEventListener('message',event=>{if(event.data&&event.data.type==='LBDLH_SKIP_WAITING')self.skipWaiting();});\\n"
+    sw.write_text(code, encoding='utf-8')
+
+add_update_widget('Administrador', 'service-worker.js', 'lbdlh-demo-administrador-20261224-r1')
+add_update_widget('Dependiente', 'sw.js', 'lbdlh-demo-dependiente-20261224-r1')
+
+# Re-check both app scripts and workers after adding the updater.
+for app in ('Administrador', 'Dependiente'):
+    page = root / app / 'index.html'
+    source = page.read_text(encoding='utf-8')
+    for i, script in enumerate(re.findall(r'<script\\b[^>]*>(.*?)</script>', source, re.S | re.I)):
+        if script.strip():
+            tmp = Path('/tmp') / f'lbdlh_update_{app.lower()}_{i}.js'
+            tmp.write_text(script, encoding='utf-8')
+            subprocess.run(['node', '--check', str(tmp)], check=True)
+    worker = root / app / ('service-worker.js' if app == 'Administrador' else 'sw.js')
+    subprocess.run(['node', '--check', str(worker)], check=True)
+print('OK: sistema de actualización manual incorporado en ambas PWA; datos locales no se borran.')
