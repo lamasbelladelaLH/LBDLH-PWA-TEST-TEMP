@@ -1,3 +1,4 @@
+# Temporary demo workflow: deploys only fictional test data and packages both repaired PWAs.
 name: Publish and audit LBDLH demo PWAs to GitHub Pages
 on:
   push:
