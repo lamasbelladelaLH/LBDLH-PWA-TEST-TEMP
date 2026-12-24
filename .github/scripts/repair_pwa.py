@@ -56,6 +56,24 @@ for old, new in replacements:
 
 html.write_text(s, encoding='utf-8')
 
+# Make the spreadsheet engine local so Excel import/export also works offline.
+admin_html = root / 'Administrador' / 'index.html'
+a = admin_html.read_text(encoding='utf-8')
+external = '<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>'
+if a.count(external) != 1:
+    raise SystemExit('Patch detenido: no se reconoce la dependencia SheetJS del Administrador.')
+if not (root / 'Administrador' / 'xlsx.full.min.js').is_file():
+    raise SystemExit('Falta la copia local de SheetJS; no se puede garantizar Excel offline.')
+a = a.replace(external, '<script src="./xlsx.full.min.js"></script>', 1)
+admin_html.write_text(a, encoding='utf-8')
+
+admin_sw = root / 'Administrador' / 'service-worker.js'
+admin_code = admin_sw.read_text(encoding='utf-8')
+old_core = "'./initial-data.json']"
+if admin_code.count(old_core) != 1:
+    raise SystemExit('Patch detenido: no se reconoce la lista CORE del Administrador.')
+admin_sw.write_text(admin_code.replace(old_core, "'./initial-data.json','./xlsx.full.min.js']", 1), encoding='utf-8')
+
 for app, filename, old_cache, new_cache, old_prefix, new_prefix in [
     ('Administrador', 'service-worker.js', 'lbdlh-demo-administrador-20261224', 'lbdlh-demo-administrador-20261224-r1', 'lbdlh-admin-', 'lbdlh-demo-administrador-'),
     ('Dependiente', 'sw.js', 'lbdlh-demo-dependiente-20261224', 'lbdlh-demo-dependiente-20261224-r1', 'lbdlh-sales-', 'lbdlh-demo-dependiente-'),
