@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Apply narrowly scoped persistence rollback fixes to the demo Dependiente PWA."""
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+root = Path(sys.argv[1] if len(sys.argv) > 1 else 'site')
+html = root / 'Dependiente' / 'index.html'
+if not html.is_file():
+    raise SystemExit(f'No se encontró {html}')
+s = html.read_text(encoding='utf-8')
+
+def replace_once(old: str, new: str, label: str):
+    global s
+    count = s.count(old)
+    if count != 1:
+        raise SystemExit(f'Patch detenido: {label}: se esperaba 1 coincidencia y hay {count}.')
+    s = s.replace(old, new, 1)
+
+replace_once(
+    'function applyOpening(d,filename){\n  let ps=d.products',
+    'function applyOpening(d,filename){\n  let previousState=JSON.parse(JSON.stringify(state));\n  let ps=d.products',
+    'snapshot previo de apertura')
+replace_once(
+    "  document.getElementById('openingInfo').innerHTML='<p class=\\"usd\\">Apertura cargada: '+state.products.length+' productos</p>';\n  persist();renderAll();\n}",
+    "  if(!persist()){\n    // No presentar la apertura como cargada si el almacenamiento rechazó el guardado.\n    state=previousState;\n    renderAll();\n    return;\n  }\n  document.getElementById('openingInfo').innerHTML='<p class=\\"usd\\">Apertura cargada: '+state.products.length+' productos</p>';\n  renderAll();\n}",
+    'rollback de apertura')
+
+replacements = [
+("function add(id){if(state.isClosed)return alert('Este cierre ya fue exportado. Importa una nueva apertura para continuar.');let p=state.products.find(x=>x.id===id);if(!p||p.qty<=0)return;let l=state.cart.find(x=>x.productId===id);if(l)l.qty++;else state.cart.push({productId:id,sourceProductId:p.sourceId,code:p.code,name:p.name,qty:1,priceCUP:p.priceCUP,priceUSD:p.priceUSD,costUnit:p.costUnit,costKnown:p.costKnown});renderCart();persist()}",
+ "function add(id){if(state.isClosed)return alert('Este cierre ya fue exportado. Importa una nueva apertura para continuar.');let p=state.products.find(x=>x.id===id);if(!p||p.qty<=0)return;let previous=JSON.parse(JSON.stringify(state)),l=state.cart.find(x=>x.productId===id);if(l)l.qty++;else state.cart.push({productId:id,sourceProductId:p.sourceId,code:p.code,name:p.name,qty:1,priceCUP:p.priceCUP,priceUSD:p.priceUSD,costUnit:p.costUnit,costKnown:p.costKnown});if(!persist()){state=previous;renderCart();return;}renderCart()}"),
+("function qty(i,v){if(state.isClosed)return;state.cart[i].qty=Math.max(1,num(v));renderCart();persist()}",
+ "function qty(i,v){if(state.isClosed)return;let previous=JSON.parse(JSON.stringify(state));state.cart[i].qty=Math.max(1,num(v));if(!persist()){state=previous;renderCart();return;}renderCart()}"),
+("function removeLine(i){if(state.isClosed)return;state.cart.splice(i,1);renderCart();persist()}",
+ "function removeLine(i){if(state.isClosed)return;let previous=JSON.parse(JSON.stringify(state));state.cart.splice(i,1);if(!persist()){state=previous;renderCart();return;}renderCart()}"),
+("function clearCart(){if(state.isClosed)return;state.cart=[];document.getElementById('cash').value=0;document.getElementById('transfer').value=0;renderCart();persist()}",
+ "function clearCart(){if(state.isClosed)return;let previous=JSON.parse(JSON.stringify(state)),cash=document.getElementById('cash').value,transfer=document.getElementById('transfer').value;state.cart=[];if(!persist()){state=previous;document.getElementById('cash').value=cash;document.getElementById('transfer').value=transfer;renderCart();return;}document.getElementById('cash').value=0;document.getElementById('transfer').value=0;renderCart()}"),
+("function addDebtLine(id){if(state.isClosed)return alert('El cierre está bloqueado.');let p=state.products.find(x=>x.id===id);if(!p||p.qty<=0)return;let l=state.debtCart.find(x=>x.productId===id);if(l){if(l.qty>=p.qty)return alert('No hay más existencia disponible.');l.qty++;}else state.debtCart.push({productId:p.id,sourceProductId:p.sourceId,code:p.code,name:p.name,qty:1,priceCUP:p.priceCUP,priceUSD:p.priceUSD,costUnit:p.costUnit,costKnown:p.costKnown});renderDebtCart();persist();}",
+ "function addDebtLine(id){if(state.isClosed)return alert('El cierre está bloqueado.');let p=state.products.find(x=>x.id===id);if(!p||p.qty<=0)return;let previous=JSON.parse(JSON.stringify(state)),l=state.debtCart.find(x=>x.productId===id);if(l){if(l.qty>=p.qty)return alert('No hay más existencia disponible.');l.qty++;}else state.debtCart.push({productId:p.id,sourceProductId:p.sourceId,code:p.code,name:p.name,qty:1,priceCUP:p.priceCUP,priceUSD:p.priceUSD,costUnit:p.costUnit,costKnown:p.costKnown});if(!persist()){state=previous;renderDebtCart();return;}renderDebtCart();}"),
+("function debtQty(i,v){let l=state.debtCart[i],p=state.products.find(x=>x.id===l.productId);let q=Number(v);if(!Number.isInteger(q)||q<1)return alert('Cantidad inválida.');if(!p||q>p.qty)return alert('La cantidad supera el inventario disponible.');l.qty=q;renderDebtCart();persist();}",
+ "function debtQty(i,v){let l=state.debtCart[i],p=state.products.find(x=>x.id===l.productId);let q=Number(v);if(!Number.isInteger(q)||q<1)return alert('Cantidad inválida.');if(!p||q>p.qty)return alert('La cantidad supera el inventario disponible.');let previous=JSON.parse(JSON.stringify(state));l.qty=q;if(!persist()){state=previous;renderDebtCart();return;}renderDebtCart();}"),
+("function removeDebtLine(i){state.debtCart.splice(i,1);renderDebtCart();persist();}",
+ "function removeDebtLine(i){let previous=JSON.parse(JSON.stringify(state));state.debtCart.splice(i,1);if(!persist()){state=previous;renderDebtCart();return;}renderDebtCart();}"),
+("function clearDebtCart(){state.debtCart=[];renderDebtCart();persist();}",
+ "function clearDebtCart(){let previous=JSON.parse(JSON.stringify(state));state.debtCart=[];if(!persist()){state=previous;renderDebtCart();return;}renderDebtCart();}"),
+("let lines=state.debtCart.map(l=>({...l,revenue:l.qty*l.priceCUP,costTotal:l.costKnown?l.qty*l.costUnit:null}));let total=lines.reduce((a,l)=>a+l.revenue,0);let debt={id:uid(),number:state.debts.length+1",
+ "let previous=JSON.parse(JSON.stringify(state));let lines=state.debtCart.map(l=>({...l,revenue:l.qty*l.priceCUP,costTotal:l.costKnown?l.qty*l.costUnit:null}));let total=lines.reduce((a,l)=>a+l.revenue,0);let debt={id:uid(),number:state.debts.length+1"),
+("state.debts.push(debt);state.debtCart=[];if(!persist())return;renderAll();alert('Vale de deuda emitido. Inventario descontado: '+debt.number+'. Saldo pendiente: '+money(total)+' CUP.');}",
+ "state.debts.push(debt);state.debtCart=[];if(!persist()){state=previous;renderAll();return;}renderAll();alert('Vale de deuda emitido. Inventario descontado: '+debt.number+'. Saldo pendiente: '+money(total)+' CUP.');}"),
+("function deleteTestDebts(){let ids=[...document.querySelectorAll('.testDebtSelect:checked')].map(x=>x.value);if(!ids.length)return alert('Selecciona las deudas de prueba que deseas eliminar.');if(!confirm('Se eliminarán '+ids.length+' deudas seleccionadas de esta copia VP 0.0.4. No se restaurará inventario automáticamente. ¿Continuar?'))return;let before=state.debts.length;state.debts=state.debts.filter(d=>!ids.includes(String(d.id)));if(!persist())return;renderDebts();alert('Deudas eliminadas: '+(before-state.debts.length)+'. El inventario no fue modificado.');}",
+ "function deleteTestDebts(){let ids=[...document.querySelectorAll('.testDebtSelect:checked')].map(x=>x.value);if(!ids.length)return alert('Selecciona las deudas de prueba que deseas eliminar.');if(!confirm('Se eliminarán '+ids.length+' deudas seleccionadas de esta copia VP 0.0.4. No se restaurará inventario automáticamente. ¿Continuar?'))return;let previous=JSON.parse(JSON.stringify(state)),before=state.debts.length;state.debts=state.debts.filter(d=>!ids.includes(String(d.id)));if(!persist()){state=previous;renderDebts();return;}renderDebts();alert('Deudas eliminadas: '+(before-state.debts.length)+'. El inventario no fue modificado.');}"),
+]
+for old, new in replacements:
+    replace_once(old, new, old[:40])
+
+html.write_text(s, encoding='utf-8')
+
+for app, filename, old_cache, new_cache, old_prefix, new_prefix in [
+    ('Administrador', 'service-worker.js', 'lbdlh-demo-administrador-20261224', 'lbdlh-demo-administrador-20261224-r1', 'lbdlh-admin-', 'lbdlh-demo-administrador-'),
+    ('Dependiente', 'sw.js', 'lbdlh-demo-dependiente-20261224', 'lbdlh-demo-dependiente-20261224-r1', 'lbdlh-sales-', 'lbdlh-demo-dependiente-'),
+]:
+    sw = root / app / filename
+    code = sw.read_text(encoding='utf-8')
+    if code.count(old_cache) != 1 or code.count(old_prefix) != 1:
+        raise SystemExit(f'Patch detenido: no se reconoce el service worker de {app}.')
+    sw.write_text(code.replace(old_cache, new_cache, 1).replace(old_prefix, new_prefix, 1), encoding='utf-8')
+
+for app in ('Administrador', 'Dependiente'):
+    page = root / app / 'index.html'
+    source = page.read_text(encoding='utf-8')
+    for i, script in enumerate(re.findall(r'<script\b[^>]*>(.*?)</script>', source, re.S | re.I)):
+        if script.strip():
+            tmp = Path('/tmp') / f'lbdlh_{app.lower()}_{i}.js'
+            tmp.write_text(script, encoding='utf-8')
+            subprocess.run(['node', '--check', str(tmp)], check=True)
+    sw_file = root / app / ('service-worker.js' if app == 'Administrador' else 'sw.js')
+    subprocess.run(['node', '--check', str(sw_file)], check=True)
+print('OK: correcciones de persistencia y caché aplicadas; scripts y service workers superan node --check.')
