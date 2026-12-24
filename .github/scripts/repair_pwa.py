@@ -175,7 +175,7 @@ def add_update_widget(app_name: str, sw_name: str, cache_name: str):
     if 'lbdlhUpdatePanel' not in source:
         if source.count('</body>') != 1:
             raise SystemExit(f'No se reconoce el cierre de body en {app_name}.')
-        source = source.replace('</body>', UPDATE_WIDGET + '\\n</body>', 1)
+        source = source.replace('</body>', UPDATE_WIDGET + '\n</body>', 1)
         page.write_text(source, encoding='utf-8')
     sw = root / app_name / sw_name
     code = sw.read_text(encoding='utf-8')
@@ -186,7 +186,7 @@ def add_update_widget(app_name: str, sw_name: str, cache_name: str):
     code = code.replace(cache_name, next_cache, 1)
     code = code.replace(".then(()=>self.skipWaiting())", "")
     if "LBDLH_SKIP_WAITING" not in code:
-        code += "\\nself.addEventListener('message',event=>{if(event.data&&event.data.type==='LBDLH_SKIP_WAITING')self.skipWaiting();});\\n"
+        code += "\nself.addEventListener('message',event=>{if(event.data&&event.data.type==='LBDLH_SKIP_WAITING')self.skipWaiting();});\n"
     sw.write_text(code, encoding='utf-8')
 
 add_update_widget('Administrador', 'service-worker.js', 'lbdlh-demo-administrador-20261224-r1')
@@ -196,7 +196,7 @@ add_update_widget('Dependiente', 'sw.js', 'lbdlh-demo-dependiente-20261224-r1')
 for app in ('Administrador', 'Dependiente'):
     page = root / app / 'index.html'
     source = page.read_text(encoding='utf-8')
-    for i, script in enumerate(re.findall(r'<script\\b[^>]*>(.*?)</script>', source, re.S | re.I)):
+    for i, script in enumerate(re.findall(r'<script\b[^>]*>(.*?)</script>', source, re.S | re.I)):
         if script.strip():
             tmp = Path('/tmp') / f'lbdlh_update_{app.lower()}_{i}.js'
             tmp.write_text(script, encoding='utf-8')
