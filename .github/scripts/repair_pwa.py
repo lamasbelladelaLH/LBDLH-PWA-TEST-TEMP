@@ -173,9 +173,10 @@ def add_update_widget(app_name: str, sw_name: str, cache_name: str):
     page = root / app_name / 'index.html'
     source = page.read_text(encoding='utf-8')
     if 'lbdlhUpdatePanel' not in source:
-        if source.count('</body>') != 1:
+        if '</body>' not in source:
             raise SystemExit(f'No se reconoce el cierre de body en {app_name}.')
-        source = source.replace('</body>', UPDATE_WIDGET + '\n</body>', 1)
+        before, after = source.rsplit('</body>', 1)
+        source = before + UPDATE_WIDGET + '\n</body>' + after
         page.write_text(source, encoding='utf-8')
     sw = root / app_name / sw_name
     code = sw.read_text(encoding='utf-8')
