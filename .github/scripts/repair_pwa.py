@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import os
 
 root = Path(sys.argv[1] if len(sys.argv) > 1 else 'site')
 html = root / 'Dependiente' / 'index.html'
@@ -183,7 +184,7 @@ def add_update_widget(app_name: str, sw_name: str, cache_name: str):
     # New cache generation makes the browser download the revised app shell.
     if code.count(cache_name) != 1:
         raise SystemExit(f'No se reconoce la versión de caché de {app_name}.')
-    next_cache = cache_name + '-r2'
+    next_cache = cache_name + '-r2-' + os.environ.get('GITHUB_RUN_NUMBER', 'dev')
     code = code.replace(cache_name, next_cache, 1)
     code = code.replace(".then(()=>self.skipWaiting())", "")
     if "LBDLH_SKIP_WAITING" not in code:
