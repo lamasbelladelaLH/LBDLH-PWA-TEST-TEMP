@@ -27,12 +27,18 @@ jobs:
       - name: Prepare, repair and syntax-check the two PWAs
         run: |
           test -f LBDLH_PWA_TEST_DUAL_20261224.zip
-          rm -rf site
-          mkdir -p site
-          unzip -q LBDLH_PWA_TEST_DUAL_20261224.zip -d site
-          test -f site/index.html
+          rm -rf site stage
+          mkdir -p site stage
+          # The source archive is a wrapper containing the actual dual-PWA ZIP.
+          unzip -q LBDLH_PWA_TEST_DUAL_20261224.zip -d stage
+          inner_zip="$(find stage -maxdepth 2 -type f -name '*.zip' | head -n 1)"
+          test -n "$inner_zip"
+          unzip -q "$inner_zip" -d site
           test -f site/Administrador/index.html
           test -f site/Dependiente/index.html
+          # Vendor the spreadsheet engine at build time; the installed app will not need the CDN.
+          curl --fail --location --retry 3 "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" -o site/Administrador/xlsx.full.min.js
+          test -s site/Administrador/xlsx.full.min.js
           python3 .github/scripts/repair_pwa.py site
           (cd site && zip -qr ../LBDLH_PWA_DUAL_REPARADO.zip .)
           test -s LBDLH_PWA_DUAL_REPARADO.zip
