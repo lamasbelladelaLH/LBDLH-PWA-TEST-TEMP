@@ -206,3 +206,46 @@ for app in ('Administrador', 'Dependiente'):
     worker = root / app / ('service-worker.js' if app == 'Administrador' else 'sw.js')
     subprocess.run(['node', '--check', str(worker)], check=True)
 print('OK: sistema de actualización manual incorporado en ambas PWA; datos locales no se borran.')
+
+
+# Install the custom launcher icons in both PWAs (192px + 512px).
+import json
+for app_name, stem in (('Administrador', 'admin-icon'), ('Dependiente', 'dependiente-icon')):
+    app_dir = root / app_name
+    icon_entries = []
+    for size in (192, 512):
+        icon_name = f'{stem}-{size}.png'
+        icon_path = app_dir / icon_name
+        if not icon_path.is_file() or icon_path.stat().st_size < 1000:
+            raise SystemExit(f'Falta el icono requerido: {icon_path}')
+        icon_entries.append({
+            'src': icon_name,
+            'sizes': f'{size}x{size}',
+            'type': 'image/png',
+            'purpose': 'any'
+        })
+    manifest_path = app_dir / 'manifest.json'
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    manifest['icons'] = icon_entries
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')
+    sw_path = app_dir / ('service-worker.js' if app_name == 'Administrador' else 'sw.js')
+    sw_code = sw_path.read_text(encoding='utf-8')
+    core_line = next((line for line in sw_code.splitlines() if line.startswith('const CORE=')), None)
+    if core_line is None:
+        raise SystemExit(f'No se encontró CORE en el service worker de {app_name}')
+    for icon_name in (f'{stem}-192.png', f'{stem}-512.png'):
+        if f"'./{icon_name}'" not in core_line:
+            core_line = core_line[:-2] + f",'./{icon_name}']"
+    sw_code = sw_code.replace(next(line for line in sw_code.splitlines() if line.startswith('const CORE=')), core_line, 1)
+    sw_path.write_text(sw_code, encoding='utf-8')
+    page_path = app_dir / 'index.html'
+    page = page_path.read_text(encoding='utf-8')
+    if app_name == 'Administrador':
+        page = page.replace('<link rel="apple-touch-icon" href="./demo-icon.svg">',
+                            '<link rel="apple-touch-icon" href="./admin-icon-192.png">')
+    else:
+        if '<link rel="apple-touch-icon"' not in page:
+            page = page.replace('<link rel="manifest" href="manifest.json">',
+                                '<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="./dependiente-icon-192.png">', 1)
+    page_path.write_text(page, encoding='utf-8')
+print('OK: iconos personalizados 192/512 incorporados a manifests y caché offline de ambas PWA.')
