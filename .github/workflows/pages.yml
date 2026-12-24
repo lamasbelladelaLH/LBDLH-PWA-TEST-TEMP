@@ -1,0 +1,41 @@
+name: Publish LBDLH demo PWAs to GitHub Pages
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'LBDLH_PWA_TEST_DUAL_20261224.zip'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Prepare the two PWAs
+        run: |
+          test -f LBDLH_PWA_TEST_DUAL_20261224.zip
+          rm -rf site
+          mkdir -p site
+          unzip -q LBDLH_PWA_TEST_DUAL_20261224.zip -d site
+          test -f site/index.html
+          test -f site/Administrador/index.html
+          test -f site/Dependiente/index.html
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
