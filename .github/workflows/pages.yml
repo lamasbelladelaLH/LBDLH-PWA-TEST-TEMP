@@ -1,9 +1,11 @@
-name: Publish LBDLH demo PWAs to GitHub Pages
+name: Publish and audit LBDLH demo PWAs to GitHub Pages
 on:
   push:
     branches: [main]
     paths:
       - 'LBDLH_PWA_TEST_DUAL_20261224.zip'
+      - '.github/scripts/repair_pwa.py'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +23,7 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Prepare the two PWAs
+      - name: Prepare, repair and syntax-check the two PWAs
         run: |
           test -f LBDLH_PWA_TEST_DUAL_20261224.zip
           rm -rf site
@@ -30,6 +32,16 @@ jobs:
           test -f site/index.html
           test -f site/Administrador/index.html
           test -f site/Dependiente/index.html
+          python3 .github/scripts/repair_pwa.py site
+          (cd site && zip -qr ../LBDLH_PWA_DUAL_REPARADO.zip .)
+          test -s LBDLH_PWA_DUAL_REPARADO.zip
+      - name: Upload repaired dual-PWA ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: LBDLH_PWA_DUAL_REPARADO
+          path: LBDLH_PWA_DUAL_REPARADO.zip
+          if-no-files-found: error
+          retention-days: 14
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
