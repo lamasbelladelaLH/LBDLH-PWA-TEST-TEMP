@@ -7,6 +7,10 @@ on:
       - 'LBDLH_PWA_TEST_DUAL_20261224.zip'
       - '.github/scripts/repair_pwa.py'
       - '.github/workflows/pages.yml'
+      - 'admin-icon-192.png'
+      - 'admin-icon-512.png'
+      - 'dependiente-icon-192.png'
+      - 'dependiente-icon-512.png'
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,6 +46,8 @@ jobs:
           # Vendor the spreadsheet engine at build time; the installed app will not need the CDN.
           curl --fail --location --retry 3 "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" -o site/Administrador/xlsx.full.min.js
           test -s site/Administrador/xlsx.full.min.js
+          cp admin-icon-192.png admin-icon-512.png site/Administrador/
+          cp dependiente-icon-192.png dependiente-icon-512.png site/Dependiente/
           python3 .github/scripts/repair_pwa.py site
           (cd site && zip -qr ../LBDLH_PWA_DUAL_REPARADO.zip .)
           test -s LBDLH_PWA_DUAL_REPARADO.zip
