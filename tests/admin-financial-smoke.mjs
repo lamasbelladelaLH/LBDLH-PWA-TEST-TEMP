@@ -40,6 +40,26 @@ try {
   assert.ok(Number.isFinite(snapshot.totals.productCost));
   console.log('PASS immutable financial snapshot on a new voucher');
 
+  const lossDistribution = await page.evaluate(() => {
+    const productId = db.products[0].id;
+    const previous = primaryData[String(productId)];
+    primaryData[String(productId)] = {
+      productCost: 50, transport: 0, other: 0, qty: 1, price: 10,
+      formulas: { determined: 'producto', original: 'determinado', variable: 'determinado', product: '50', indirect: '0', g50: '-10', g30: '-5', g20: '-2' }
+    };
+    const sale = { id: 99002, date: '2026-12-25', lines: [{ product: productId, name: 'Prueba pérdida', qty: 1, price: 10 }] };
+    const result = captureSaleFinancialDistribution(sale);
+    primaryData[String(productId)] = previous;
+    return { status: result.status, gain50: result.totals.gain50, gain30: result.totals.gain30, gain20: result.totals.gain20, distributedGain: result.totals.distributedGain, reinvest: result.totals.reinvest, productCost: result.totals.productCost };
+  });
+  assert.equal(lossDistribution.status, 'no-profit');
+  assert.equal(lossDistribution.gain50, 0);
+  assert.equal(lossDistribution.gain30, 0);
+  assert.equal(lossDistribution.gain20, 0);
+  assert.equal(lossDistribution.distributedGain, 0);
+  assert.equal(lossDistribution.reinvest, lossDistribution.productCost);
+  console.log('PASS new loss voucher never stores negative profit allocations');
+
   const issueFlow = await page.evaluate(() => {
     window.alert = message => { window.__issueAlert = String(message); };
     const p = db.products[0], before = db.sales.length;
