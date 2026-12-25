@@ -1,0 +1,64 @@
+name: Validate Admin financial distribution test copy
+on:
+  push:
+    branches: [revision-distribucion-admin]
+    paths:
+      - 'inspection/Administrador/index.html'
+      - '.github/workflows/validate-admin-financial.yml'
+permissions:
+  contents: read
+jobs:
+  validate-admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: revision-distribucion-admin
+      - name: Validate HTML bundle, financial fixtures and JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s inspection/Administrador/index.html
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          p=Path('inspection/Administrador/index.html')
+          s=p.read_text(encoding='utf-8')
+          m=re.search(r'const LBDLH_INITIAL_BUNDLE = (\\{.*?\\});\\n',s,re.S)
+          assert m, 'No se encontró el paquete inicial'
+          bundle=json.loads(m.group(1))
+          products=bundle['data']['products']
+          profiles=bundle['financialModule']['primaryData']
+          assert len(products)==3, 'El entorno debe conservar sus tres productos ficticios'
+          assert all(str(x['id']) in profiles for x in products), 'Falta ficha financiera ficticia'
+          required=['captureSaleFinancialDistribution','closeFinancialMonth','Distribución financiera','Cierres_Mensuales','financialClosures']
+          assert all(x in s for x in required), 'Falta una parte del módulo financiero'
+          print('OK: paquete JSON, tres fichas ficticias y componentes financieros presentes.')
+          scripts=re.findall(r'<script\\b[^>]*>(.*?)</script>',s,re.S|re.I)
+          Path('/tmp/lbdlh_scripts').mkdir(exist_ok=True)
+          for i,script in enumerate(scripts):
+              if script.strip():
+                  Path(f'/tmp/lbdlh_scripts/script_{i}.js').write_text(script,encoding='utf-8')
+          PY
+          for f in /tmp/lbdlh_scripts/*.js; do node --check "$f"; done
+          node --check inspection/Administrador/service-worker.js
+          echo "OK: sintaxis JavaScript de Administrador y service worker."
+      - name: Package isolated Admin test copy
+        run: |
+          rm -rf package
+          mkdir -p package
+          cp -a inspection/Administrador package/Administrador
+          cat > package/README.txt <<'EOF'
+          LBDLH Administrador — copia de prueba financiera
+          Visible version retained: V1.0.5 PRUEBA
+          This is a fictional test copy. Do not use commercial data.
+          Dependiente and the live applications are not included or modified.
+          EOF
+          (cd package && zip -qr ../LBDLH_ADMINISTRADOR_DISTRIBUCION_FINANCIERA_PRUEBA.zip .)
+          test -s LBDLH_ADMINISTRADOR_DISTRIBUCION_FINANCIERA_PRUEBA.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LBDLH_ADMINISTRADOR_DISTRIBUCION_FINANCIERA_PRUEBA
+          path: LBDLH_ADMINISTRADOR_DISTRIBUCION_FINANCIERA_PRUEBA.zip
+          if-no-files-found: error
+          retention-days: 14
