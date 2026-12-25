@@ -78,6 +78,7 @@ jobs:
 # Revalidate after fixing the voucher line index.
 
 # Re-run after stabilizing the print test.
+# Include checks for base-price-only voucher pricing and robust voucher revenue reports.
 
 # Include integration test of the normal voucher issuance flow.
 
