@@ -60,6 +60,34 @@ try {
   assert.equal(issueFlow.hasTotals, true);
   console.log('PASS normal Save Voucher flow stores the financial snapshot inside the voucher');
 
+  const pricingAndReport = await page.evaluate(() => {
+    const p = db.products[0];
+    $('vProduct').value = String(p.id);
+    $('saleRate').value = '1750';
+    updateExchangeRate(false);
+    fillSalePrice();
+    const selectedPrice = Number($('vPrice').value);
+    $('vPrice').value = '';
+    $('vQty').value = '1';
+    cart = [];
+    addCartLine();
+    const cartPrice = cart[0]?.price;
+    const sale = db.sales[db.sales.length - 1];
+    const originalRevenue = sale.revenue;
+    sale.revenue = 0; // legacy/missing aggregate: derive it from the saved voucher lines
+    showFinancial('2026-12-25', '2026-12-25', 'Prueba');
+    const report = $('reportOut').innerText;
+    sale.revenue = originalRevenue;
+    return { expectedPrice: Number(p.price || suggestedSalePrice(p)), selectedPrice, cartPrice, report, saleLineRevenue: sale.lines.reduce((n,l)=>n+(Number(l.qty)||0)*(Number(l.price)||0),0) };
+  });
+  assert.equal(pricingAndReport.selectedPrice, pricingAndReport.expectedPrice, 'Changing the sample exchange rate must not change the voucher price');
+  assert.equal(pricingAndReport.cartPrice, pricingAndReport.expectedPrice, 'A blank manual price must fall back to the saved Products price, not the converted rate');
+  assert.match(pricingAndReport.report, /Ventas registradas en vales:/);
+  assert.ok(pricingAndReport.report.includes(String(pricingAndReport.saleLineRevenue.toFixed(2)).replace('.', ',')) || pricingAndReport.saleLineRevenue === 0, 'Report should calculate voucher revenue from line price × quantity when aggregate revenue is missing');
+  assert.doesNotMatch(pricingAndReport.report, /Distribución sobre resultado neto:/, 'Legacy net-result percentage split must not appear in the report');
+  console.log('PASS sample exchange rate does not alter voucher prices + report derives missing revenue from voucher lines');
+
+
   await page.evaluate(() => {
     window.__testAlerts = [];
     window.alert = message => window.__testAlerts.push(String(message));
