@@ -52,7 +52,7 @@ jobs:
           npx playwright install --with-deps chromium
           python3 -m http.server 8000 --directory inspection/Administrador >/tmp/lbdlh-http.log 2>&1 &
           for i in $(seq 1 30); do curl --silent --fail http://127.0.0.1:8000/ >/dev/null && break; sleep 1; done
-          node tests/admin-financial-smoke.mjs
+          timeout 180s node tests/admin-financial-smoke.mjs
       - name: Package isolated Admin test copy
         run: |
           rm -rf package
@@ -76,3 +76,5 @@ jobs:
 # Re-run validation against the offline-ready Admin branch.
 
 # Revalidate after fixing the voucher line index.
+
+# Re-run after stabilizing the print test.
