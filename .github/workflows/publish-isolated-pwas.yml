@@ -1,4 +1,4 @@
-name: Publish isolated LBDLH test PWAs
+name: Build isolated LBDLH test PWAs
 on:
   push:
     branches: [revision-distribucion-admin]
@@ -14,20 +14,18 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
-  group: isolated-test-pages
+  group: isolated-test-build
   cancel-in-progress: true
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: revision-distribucion-admin
       - name: Prepare isolated app copies
+        shell: bash
         run: |
           set -euo pipefail
           rm -rf stage repaired site
@@ -45,21 +43,23 @@ jobs:
           cp admin-icon-192.png admin-icon-512.png repaired/Administrador/
           cp dependiente-icon-192.png dependiente-icon-512.png repaired/Dependiente/
           python3 .github/scripts/repair_pwa.py repaired
-          # Use the repaired offline shell, with the latest audited financial application code.
           cp -a repaired/Administrador/. site/Administrador-prueba-financiera/
           cp inspection/Administrador/index.html inspection/Administrador/initial-data.json site/Administrador-prueba-financiera/
           cp admin-icon-192.png admin-icon-512.png site/Administrador-prueba-financiera/
           cp -a repaired/Dependiente/. site/Dependiente-prueba/
           cat > site/index.html <<'HTML'
-          <!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LBDLH · Pruebas aisladas</title><body style="font:16px system-ui;max-width:680px;margin:40px auto;padding:20px"><h1>LBDLH · Entorno de pruebas</h1><p>Estas aplicaciones son copias aisladas. No usar para ventas reales.</p><p><a href="./Administrador-prueba-financiera/">Abrir Administrador de prueba</a></p><p><a href="./Dependiente-prueba/">Abrir Dependiente de prueba</a></p></body></html>
+          <!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LBDLH · Pruebas aisladas</title><body style="font:16px system-ui;max-width:680px;margin:40px auto;padding:20px"><h1>LBDLH · Entorno de pruebas</h1><p>Copias aisladas. No usar para ventas reales.</p><p><a href="./Administrador-prueba-financiera/">Administrador de prueba</a></p><p><a href="./Dependiente-prueba/">Dependiente de prueba</a></p></body></html>
           HTML
-          test -f site/Administrador-prueba-financiera/index.html
-          test -f site/Dependiente-prueba/index.html
-          node --check site/Dependiente-prueba/sw.js
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+          test -s site/Administrador-prueba-financiera/index.html
+          test -s site/Dependiente-prueba/index.html
+          test -s site/Administrador-prueba-financiera/manifest.json
+          test -s site/Dependiente-prueba/manifest.json
+          (cd site && zip -qr ../LBDLH_PWA_DUAL_PRUEBA.zip .)
+          test -s LBDLH_PWA_DUAL_PRUEBA.zip
+      - name: Upload isolated dual-PWA package
+        uses: actions/upload-artifact@v4
         with:
-          path: site
-      - name: Deploy isolated test site
-        id: deployment
-        uses: actions/deploy-pages@v4
+          name: LBDLH_PWA_DUAL_PRUEBA
+          path: LBDLH_PWA_DUAL_PRUEBA.zip
+          if-no-files-found: error
+          retention-days: 14
