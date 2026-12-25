@@ -1,4 +1,5 @@
 # Temporary demo workflow refresh: deploys isolated fictional test data, financial preview, and repaired dual PWAs.
+# Refresh isolated financial preview after base-price and reporting corrections.
 name: Publish and audit LBDLH demo PWAs to GitHub Pages
 on:
   push:
