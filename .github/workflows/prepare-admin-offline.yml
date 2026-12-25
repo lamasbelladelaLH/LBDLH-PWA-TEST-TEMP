@@ -41,3 +41,5 @@ jobs:
           git add inspection/Administrador/index.html inspection/Administrador/service-worker.js inspection/Administrador/xlsx.full.min.js
           git commit -m "Bundle local Excel library for offline Admin financial tests"
           git push origin HEAD:revision-distribucion-admin
+
+# Trigger the offline preparation job after workflow registration.
