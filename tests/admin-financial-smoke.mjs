@@ -87,6 +87,69 @@ try {
   assert.equal(issueFlow.hasTotals, true);
   console.log('PASS normal Save Voucher flow stores the financial snapshot inside the voucher');
 
+  const importedVoucher = await page.evaluate(() => {
+    const originalDb = JSON.parse(JSON.stringify(db));
+    const originalPrimary = JSON.parse(JSON.stringify(primaryData));
+    const originalSnapshots = JSON.parse(JSON.stringify(primarySnapshots));
+    const p = db.products[0], profile = primaryData[String(p.id)];
+    if (!profile?.formulas) throw new Error('The test product has no saved primary formulas');
+    const price = Number(p.price || profile.price || 600);
+    const close = {
+      format: 'LBDLH_CIERRE', schemaVersion: 2, closeId: 'CLOSE-PRIMARY-IMPORT-TEST',
+      openingId: 'OPEN-PRIMARY-IMPORT-TEST', operator: 'Operador demo',
+      exportedAt: '2026-12-25T12:00:00.000Z', saleCount: 1,
+      sales: [{
+        id: 'DEPENDENT-SALE-PRIMARY-TEST', number: 77, date: '2026-12-25',
+        openingId: 'OPEN-PRIMARY-IMPORT-TEST', total: price, cash: price,
+        transfer: 0, change: 0, lines: [{
+          sourceProductId: String(p.id), code: p.code, name: p.name,
+          qty: 1, priceCUP: price, revenue: price, costKnown: false
+        }]
+      }],
+      remainingStock: db.products.map(x => ({
+        id: String(x.id), qty: Math.max(0, Number(x.qty || 0) - (String(x.id) === String(p.id) ? 1 : 0))
+      })),
+      paymentSummary: { saleCount: 1, total: price, cashReceived: price, transferReceived: 0, change: 0 }
+    };
+    try {
+      const result = prepareClerkCloseImport(close, 'cierre-prueba.json');
+      commitClerkCloseImport(result);
+      for (const sale of result.mappedSales) {
+        capturePrimarySnapshots(sale);
+        captureSalePrimaryCalculation(sale);
+        captureSaleFinancialDistribution(sale);
+      }
+      const sale = db.sales.find(x => x.externalSaleId === 'DEPENDENT-SALE-PRIMARY-TEST');
+      let printed = '';
+      const originalOpen = window.open;
+      window.open = () => ({ document: { write(value) { printed = value; }, close() {} }, print() {} });
+      try { printSale(sale.id); } finally { window.open = originalOpen; }
+      return {
+        imported: !!sale,
+        primaryStatus: sale?.primaryCalculation?.status,
+        primaryProduct: sale?.primaryCalculation?.totals?.product,
+        hasDistribution: !!sale?.financialDistribution?.totals,
+        printedPrimary: printed.includes('Cálculos primarios'),
+        printedProductPlus50: printed.includes('Suma producto + 50 %')
+      };
+    } finally {
+      db = originalDb;
+      primaryData = originalPrimary;
+      primarySnapshots = originalSnapshots;
+      refresh();
+    }
+  });
+  assert.equal(importedVoucher.imported, true);
+  assert.equal(importedVoucher.primaryStatus, 'complete');
+  assert.ok(Number.isFinite(importedVoucher.primaryProduct));
+  assert.equal(importedVoucher.hasDistribution, true);
+  assert.equal(importedVoucher.printedPrimary, true);
+  assert.equal(importedVoucher.printedProductPlus50, true);
+  const adminSource = await fs.readFile('inspection/Administrador/index.html', 'utf8');
+  assert.match(adminSource, /commitClerkCloseImport\(result\);for\(let importedSale of result\.mappedSales\)\{capturePrimarySnapshots\(importedSale\);captureSalePrimaryCalculation\(importedSale\);captureSaleFinancialDistribution\(importedSale\)\}/);
+  console.log('PASS Dependiente close import calculates and prints primary voucher results');
+
+
   const pricingAndReport = await page.evaluate(() => {
     const p = db.products[0];
     $('vProduct').value = String(p.id);
