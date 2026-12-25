@@ -1,0 +1,105 @@
+{
+  "format": "LBDLH_ADMIN_BACKUP",
+  "schemaVersion": 2,
+  "createdAt": "2026-12-24T00:00:00.000Z",
+  "generatedAt": "2026-12-24T00:00:00.000Z",
+  "appVersion": "1.0.5-DEMO",
+  "data": {
+    "products": [
+      {
+        "id": 1001,
+        "code": "D001",
+        "name": "Producto de prueba A",
+        "category": "Demostración",
+        "origin": "Demo",
+        "qty": 12,
+        "costUnit": 300,
+        "price": 600,
+        "commonUnit": "unidad",
+        "priceUSD": 0.674,
+        "originalPriceCUP": 600,
+        "priceUSDBasis": 890
+      },
+      {
+        "id": 1002,
+        "code": "D002",
+        "name": "Producto de prueba B",
+        "category": "Demostración",
+        "origin": "Demo",
+        "qty": 8,
+        "costUnit": 500,
+        "price": 1250,
+        "commonUnit": "unidad",
+        "priceUSD": 1.404,
+        "originalPriceCUP": 1250,
+        "priceUSDBasis": 890
+      },
+      {
+        "id": 1003,
+        "code": "D003",
+        "name": "Producto de prueba C",
+        "category": "Demostración",
+        "origin": "Demo",
+        "qty": 20,
+        "costUnit": 400,
+        "price": 850,
+        "commonUnit": "unidad",
+        "priceUSD": 0.955,
+        "originalPriceCUP": 850,
+        "priceUSDBasis": 890
+      }
+    ],
+    "entries": [],
+    "sales": [],
+    "expenses": [],
+    "config": {
+      "margin": 30,
+      "inv": 50,
+      "save": 20,
+      "fun": 30,
+      "exchangePricing": {
+        "rate": 975,
+        "baseRate": 890,
+        "factor": 1.095505617977528,
+        "reference": 550
+      },
+      "business": {
+        "name": "LBDLH DEMO",
+        "slogan": "Datos ficticios de prueba",
+        "phone": "",
+        "email": "",
+        "address": "",
+        "web": "",
+        "currency": "CUP",
+        "footer": "Entorno de demostración",
+        "logo": ""
+      },
+      "documents": {
+        "prefix": "DEMO",
+        "next": 1,
+        "template": "modern",
+        "signatureText": "",
+        "signature": "",
+        "stamp": "",
+        "showLogo": false,
+        "showBusiness": true,
+        "showClient": false,
+        "showPayments": true,
+        "showFooter": true,
+        "showSignature": false,
+        "showStamp": false,
+        "showBarcode": false,
+        "showObservations": true
+      }
+    },
+    "documentLog": [],
+    "clerkOpenings": [],
+    "clerkImports": [],
+    "debts": [],
+    "debtImports": []
+  },
+  "financialModule": {
+    "primaryData": {},
+    "primarySnapshots": {}
+  }
+}
