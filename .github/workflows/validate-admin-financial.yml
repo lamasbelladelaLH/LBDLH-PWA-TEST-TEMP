@@ -79,6 +79,7 @@ jobs:
 
 # Re-run after stabilizing the print test.
 # Include checks for base-price-only voucher pricing and robust voucher revenue reports.
+# Refresh validation and deployment after updating the isolated preview cache.
 
 # Include integration test of the normal voucher issuance flow.
 
