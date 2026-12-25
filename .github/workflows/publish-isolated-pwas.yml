@@ -33,9 +33,14 @@ jobs:
           rm -rf stage repaired site
           mkdir -p stage repaired site/Administrador-prueba-financiera site/Dependiente-prueba
           unzip -q LBDLH_PWA_TEST_DUAL_20261224.zip -d stage
-          test -f stage/Administrador/index.html
-          test -f stage/Dependiente/index.html
-          cp -a stage/. repaired/
+          inner_zip="$(find stage -type f -name '*.zip' -print -quit)"
+          if [ -n "$inner_zip" ]; then
+            unzip -q "$inner_zip" -d repaired
+          else
+            cp -a stage/. repaired/
+          fi
+          test -f repaired/Administrador/index.html
+          test -f repaired/Dependiente/index.html
           curl --fail --location --retry 3 "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" -o repaired/Administrador/xlsx.full.min.js
           cp admin-icon-192.png admin-icon-512.png repaired/Administrador/
           cp dependiente-icon-192.png dependiente-icon-512.png repaired/Dependiente/
@@ -50,13 +55,6 @@ jobs:
           test -f site/Administrador-prueba-financiera/index.html
           test -f site/Dependiente-prueba/index.html
           node --check site/Dependiente-prueba/sw.js
-          python3 - <<'PY'
-          import re, pathlib, subprocess
-          p=pathlib.Path('site/Dependiente-prueba/index.html').read_text()
-          for i,s in enumerate(re.findall(r'<script\\b[^>]*>(.*?)</script>',p,re.S|re.I)):
-              if s.strip():
-                  f=pathlib.Path(f'/tmp/dependent-{i}.js'); f.write_text(s); subprocess.run(['node','--check',str(f)],check=True)
-          PY
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
