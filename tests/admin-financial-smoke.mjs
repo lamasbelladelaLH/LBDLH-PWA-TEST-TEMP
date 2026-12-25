@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
 const context = await browser.newContext({ acceptDownloads: true });
 const page = await context.newPage();
-const pageErrors = [];\npage.setDefaultTimeout(15000);
+const pageErrors = [];
+page.setDefaultTimeout(15000);
 page.on('pageerror', e => pageErrors.push(String(e)));
 try {
   await page.goto('http://127.0.0.1:8000/', { waitUntil: 'domcontentloaded' });
