@@ -67,7 +67,7 @@ function captureSaleFinancialDistribution(sale){
       let totals={productCost:roundFinancial(unit.product*qty),indirectCost:roundFinancial(unit.indirect*qty),gain50:roundFinancial(unit.g50*qty),gain30:roundFinancial(unit.g30*qty),gain20:roundFinancial(unit.g20*qty)};
       totals.reinvest=roundFinancial(totals.productCost+totals.gain50);
       totals.distributedGain=roundFinancial(totals.gain50+totals.gain30+totals.gain20);
-      lines.push({lineIndex,product:line.product,code:line.code||'',name:line.name||db.products.find(p=>String(p.id)===String(line.product))?.name||'Producto',qty,price:Number(line.price)||0,unit,totals});
+      lines.push({lineIndex:index,product:line.product,code:line.code||'',name:line.name||db.products.find(p=>String(p.id)===String(line.product))?.name||'Producto',qty,price:Number(line.price)||0,unit,totals});
     }catch(e){missing.push({lineIndex,name:line.name||'Producto',reason:e?.message||'No se pudo calcular'})}
   });
   let total=lines.reduce((a,x)=>{for(let k of ['productCost','indirectCost','gain50','gain30','gain20','reinvest','distributedGain'])a[k]=roundFinancial((a[k]||0)+(x.totals[k]||0));return a},{});
