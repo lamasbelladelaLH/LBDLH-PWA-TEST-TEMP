@@ -107,6 +107,28 @@ try {
   assert.doesNotMatch(pricingAndReport.report, /Distribución sobre resultado neto:/, 'Legacy net-result percentage split must not appear in the report');
   console.log('PASS sample exchange rate does not alter voucher prices + report derives missing revenue from voucher lines');
 
+  const revenueFallbacks = await page.evaluate(() => {
+    const originalSales = db.sales;
+    const make = (id, fields) => ({ id, date: '2026-12-25', number: 'FALLBACK-' + id, lines: [], cost: 0, ...fields });
+    const cases = [
+      make(99101, { revenue: 0, total: 500 }),
+      make(99102, { revenue: 0, subtotal: 600, discount: 50, tax: 5 }),
+      make(99103, { revenue: 0, lines: [{ qty: 2, price: 250 }] })
+    ];
+    const reports = [];
+    for (const sale of cases) {
+      db.sales = [sale];
+      showFinancial('2026-12-25', '2026-12-25', 'Prueba fallback');
+      reports.push($('reportOut').innerText);
+    }
+    db.sales = originalSales;
+    return reports;
+  });
+  assert.match(revenueFallbacks[0], /500,00/, 'A stored total must recover voucher revenue');
+  assert.match(revenueFallbacks[1], /555,00/, 'Subtotal minus discount plus tax must recover voucher revenue');
+  assert.match(revenueFallbacks[2], /500,00/, 'Line quantity × price must recover voucher revenue');
+  console.log('PASS total, subtotal/discount/tax and line-based revenue fallbacks');
+
 
   await page.evaluate(() => {
     window.__testAlerts = [];
