@@ -39,6 +39,26 @@ try {
   assert.ok(Number.isFinite(snapshot.totals.productCost));
   console.log('PASS immutable financial snapshot on a new voucher');
 
+  const issueFlow = await page.evaluate(() => {
+    window.alert = message => { window.__issueAlert = String(message); };
+    const p = db.products[0], before = db.sales.length;
+    $('vNumber').value = 'FLOW-1';
+    $('vClient').value = 'Prueba de integración';
+    $('vDiscount').value = '0';
+    $('vTax').value = '0';
+    $('cash').value = String(p.price);
+    $('transfer').value = '0';
+    cart = [{ product: p.id, qty: 1, price: p.price, basePrice: p.price }];
+    finishSale();
+    const sale = db.sales[db.sales.length - 1];
+    return { added: db.sales.length === before + 1, number: sale?.number, status: sale?.financialDistribution?.status, hasTotals: Number.isFinite(sale?.financialDistribution?.totals?.productCost), alert: window.__issueAlert || '' };
+  });
+  assert.equal(issueFlow.added, true, issueFlow.alert || 'The normal sale flow did not save a voucher');
+  assert.equal(issueFlow.number, 'FLOW-1');
+  assert.equal(issueFlow.status, 'pending');
+  assert.equal(issueFlow.hasTotals, true);
+  console.log('PASS normal Save Voucher flow stores the financial snapshot inside the voucher');
+
   await page.evaluate(() => {
     window.__testAlerts = [];
     window.alert = message => window.__testAlerts.push(String(message));
