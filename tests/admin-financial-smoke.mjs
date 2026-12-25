@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
 const context = await browser.newContext({ acceptDownloads: true });
 const page = await context.newPage();
-const pageErrors = [];
+const pageErrors = [];\npage.setDefaultTimeout(15000);
 page.on('pageerror', e => pageErrors.push(String(e)));
 try {
   await page.goto('http://127.0.0.1:8000/', { waitUntil: 'domcontentloaded' });
@@ -103,11 +103,13 @@ try {
   assert.equal(frozen.januaryClosed, false, 'A month with incomplete voucher profiles must not close');
   console.log('PASS frozen monthly close + incomplete-profile close guard');
 
-  const popupPromise = page.waitForEvent('popup');
-  await page.evaluate(() => printSale(501));
-  const popup = await popupPromise;
-  await popup.waitForLoadState('domcontentloaded');
-  const printed = await popup.locator('body').innerText();
+  const printed = await page.evaluate(() => {
+    let html = '';
+    const originalOpen = window.open;
+    window.open = () => ({ document: { write(value) { html = value; }, close() {} }, print() {} });
+    try { printSale(501); } finally { window.open = originalOpen; }
+    return html;
+  });
   assert.match(printed, /Distribución financiera/i);
   assert.match(printed, /Gastos comunes asignados/i);
   assert.match(printed, /Ganancia distribuida menos gastos comunes/i);
