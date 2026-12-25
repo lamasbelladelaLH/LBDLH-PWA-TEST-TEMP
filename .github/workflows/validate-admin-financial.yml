@@ -44,6 +44,15 @@ jobs:
           for f in /tmp/lbdlh_scripts/*.js; do node --check "$f"; done
           node --check inspection/Administrador/service-worker.js
           echo "OK: sintaxis JavaScript de Administrador y service worker."
+      - name: Run browser tests for snapshots, monthly close, print and exports
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          python3 -m http.server 8000 --directory inspection/Administrador >/tmp/lbdlh-http.log 2>&1 &
+          for i in $(seq 1 30); do curl --silent --fail http://127.0.0.1:8000/ >/dev/null && break; sleep 1; done
+          node tests/admin-financial-smoke.mjs
       - name: Package isolated Admin test copy
         run: |
           rm -rf package
