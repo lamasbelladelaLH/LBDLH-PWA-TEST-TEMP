@@ -78,3 +78,5 @@ jobs:
 # Revalidate after fixing the voucher line index.
 
 # Re-run after stabilizing the print test.
+
+# Include integration test of the normal voucher issuance flow.
