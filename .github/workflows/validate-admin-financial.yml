@@ -63,3 +63,5 @@ jobs:
           path: LBDLH_ADMINISTRADOR_DISTRIBUCION_FINANCIERA_PRUEBA.zip
           if-no-files-found: error
           retention-days: 14
+
+# Re-run validation against the offline-ready Admin branch.
