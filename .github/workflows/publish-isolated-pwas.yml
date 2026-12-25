@@ -1,0 +1,66 @@
+name: Publish isolated LBDLH test PWAs
+on:
+  push:
+    branches: [revision-distribucion-admin]
+    paths:
+      - '.github/workflows/publish-isolated-pwas.yml'
+      - 'LBDLH_PWA_TEST_DUAL_20261224.zip'
+      - '.github/scripts/repair_pwa.py'
+      - 'inspection/Administrador/**'
+      - 'admin-icon-192.png'
+      - 'admin-icon-512.png'
+      - 'dependiente-icon-192.png'
+      - 'dependiente-icon-512.png'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: isolated-test-pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare isolated app copies
+        run: |
+          set -euo pipefail
+          rm -rf stage repaired site
+          mkdir -p stage repaired site/Administrador-prueba-financiera site/Dependiente-prueba
+          unzip -q LBDLH_PWA_TEST_DUAL_20261224.zip -d stage
+          test -f stage/Administrador/index.html
+          test -f stage/Dependiente/index.html
+          cp -a stage/. repaired/
+          curl --fail --location --retry 3 "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" -o repaired/Administrador/xlsx.full.min.js
+          cp admin-icon-192.png admin-icon-512.png repaired/Administrador/
+          cp dependiente-icon-192.png dependiente-icon-512.png repaired/Dependiente/
+          python3 .github/scripts/repair_pwa.py repaired
+          # Keep the latest audited administrator build from the isolated test branch.
+          cp -a inspection/Administrador/. site/Administrador-prueba-financiera/
+          cp admin-icon-192.png admin-icon-512.png site/Administrador-prueba-financiera/
+          cp -a repaired/Dependiente/. site/Dependiente-prueba/
+          cat > site/index.html <<'HTML'
+          <!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LBDLH · Pruebas aisladas</title><body style="font:16px system-ui;max-width:680px;margin:40px auto;padding:20px"><h1>LBDLH · Entorno de pruebas</h1><p>Estas aplicaciones son copias aisladas. No usar para ventas reales.</p><p><a href="./Administrador-prueba-financiera/">Abrir Administrador de prueba</a></p><p><a href="./Dependiente-prueba/">Abrir Dependiente de prueba</a></p></body></html>
+          HTML
+          test -f site/Administrador-prueba-financiera/index.html
+          test -f site/Dependiente-prueba/index.html
+          node --check site/Dependiente-prueba/sw.js
+          python3 - <<'PY'
+          import re, pathlib, subprocess
+          p=pathlib.Path('site/Dependiente-prueba/index.html').read_text()
+          for i,s in enumerate(re.findall(r'<script\\b[^>]*>(.*?)</script>',p,re.S|re.I)):
+              if s.strip():
+                  f=pathlib.Path(f'/tmp/dependent-{i}.js'); f.write_text(s); subprocess.run(['node','--check',str(f)],check=True)
+          PY
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Deploy isolated test site
+        id: deployment
+        uses: actions/deploy-pages@v4
