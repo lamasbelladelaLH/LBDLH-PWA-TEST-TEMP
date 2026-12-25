@@ -1,0 +1,43 @@
+name: Prepare Admin financial test copy for offline use
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/prepare-admin-offline.yml'
+permissions:
+  contents: write
+jobs:
+  prepare-admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: revision-distribucion-admin
+          fetch-depth: 0
+      - name: Add local spreadsheet library without touching Dependiente
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" -o inspection/Administrador/xlsx.full.min.js
+          test -s inspection/Administrador/xlsx.full.min.js
+          python3 - <<'PY'
+          from pathlib import Path
+          page=Path('inspection/Administrador/index.html')
+          s=page.read_text(encoding='utf-8')
+          external='<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>'
+          assert s.count(external)==1, 'No se reconoce la dependencia SheetJS'
+          page.write_text(s.replace(external,'<script src="./xlsx.full.min.js"></script>',1),encoding='utf-8')
+          sw=Path('inspection/Administrador/service-worker.js')
+          w=sw.read_text(encoding='utf-8')
+          old="'./initial-data.json']"
+          assert w.count(old)==1, 'No se reconoce la lista CORE del service worker'
+          w=w.replace(old,"'./initial-data.json','./xlsx.full.min.js']",1)
+          w=w.replace("lbdlh-demo-administrador-20261224","lbdlh-demo-administrador-financial-r1",1)
+          sw.write_text(w,encoding='utf-8')
+          PY
+          node --check inspection/Administrador/service-worker.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add inspection/Administrador/index.html inspection/Administrador/service-worker.js inspection/Administrador/xlsx.full.min.js
+          git commit -m "Bundle local Excel library for offline Admin financial tests"
+          git push origin HEAD:revision-distribucion-admin
