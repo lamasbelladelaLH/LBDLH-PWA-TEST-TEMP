@@ -80,3 +80,5 @@ jobs:
 # Re-run after stabilizing the print test.
 
 # Include integration test of the normal voucher issuance flow.
+
+# Retry browser suite after test setup correction.
