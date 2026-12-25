@@ -63,6 +63,12 @@ try {
   const issueFlow = await page.evaluate(() => {
     window.alert = message => { window.__issueAlert = String(message); };
     const p = db.products[0], before = db.sales.length;
+    const profileKey = String(p.id), previousProfile = primaryData[profileKey];
+    // Give this isolated flow a deliberately profitable synthetic profile.
+    primaryData[profileKey] = {
+      productCost: Math.max(1, Number(p.price || 100) / 2), transport: 0, other: 0, qty: 1, price: Number(p.price || 100),
+      formulas: { determined: 'producto', original: 'determinado', variable: 'determinado', product: 'producto', indirect: '0', g50: 'precio-producto', g30: '0', g20: '0' }
+    };
     $('vNumber').value = 'FLOW-1';
     $('vClient').value = 'Prueba de integración';
     $('vDiscount').value = '0';
@@ -72,6 +78,7 @@ try {
     cart = [{ product: p.id, qty: 1, price: p.price, basePrice: p.price }];
     finishSale();
     const sale = db.sales[db.sales.length - 1];
+    if (previousProfile) primaryData[profileKey] = previousProfile; else delete primaryData[profileKey];
     return { added: db.sales.length === before + 1, number: sale?.number, status: sale?.financialDistribution?.status, hasTotals: Number.isFinite(sale?.financialDistribution?.totals?.productCost), alert: window.__issueAlert || '' };
   });
   assert.equal(issueFlow.added, true, issueFlow.alert || 'The normal sale flow did not save a voucher');
