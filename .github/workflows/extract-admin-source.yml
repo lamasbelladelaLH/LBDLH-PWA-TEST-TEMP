@@ -1,0 +1,40 @@
+name: Extract admin source for isolated financial review
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/extract-admin-source.yml'
+permissions:
+  contents: write
+jobs:
+  extract-admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extract only Administrator source to review branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin revision-distribucion-admin
+          git checkout revision-distribucion-admin
+          rm -rf stage extracted inspection
+          mkdir -p stage extracted inspection
+          unzip -q LBDLH_PWA_TEST_DUAL_20261224.zip -d stage
+          inner_zip="$(find stage -type f -name '*.zip' -print -quit)"
+          if [ -n "$inner_zip" ]; then
+            unzip -q "$inner_zip" -d extracted
+          else
+            cp -a stage/. extracted/
+          fi
+          test -f extracted/Administrador/index.html
+          cp -a extracted/Administrador inspection/Administrador
+          find inspection/Administrador -maxdepth 2 -type f -printf '%P\n' | sort
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add inspection/Administrador
+          if ! git diff --cached --quiet; then
+            git commit -m "Extract demo Administrator source for isolated financial review"
+            git push origin revision-distribucion-admin
+          fi
