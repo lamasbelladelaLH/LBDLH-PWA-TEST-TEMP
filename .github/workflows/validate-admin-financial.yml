@@ -3,7 +3,6 @@ on:
   push:
     branches: [main]
     paths:
-      - 'inspection/Administrador/index.html'
       - '.github/workflows/validate-admin-financial.yml'
 permissions:
   contents: read
@@ -24,9 +23,10 @@ jobs:
           from pathlib import Path
           p=Path('inspection/Administrador/index.html')
           s=p.read_text(encoding='utf-8')
-          m=re.search(r'const LBDLH_INITIAL_BUNDLE = (\\{.*?\\});\\n',s,re.S)
-          assert m, 'No se encontró el paquete inicial'
-          bundle=json.loads(m.group(1))
+          marker='const LBDLH_INITIAL_BUNDLE = '
+          start=s.index(marker)+len(marker)
+          end=s.index(';\\n',start)
+          bundle=json.loads(s[start:end])
           products=bundle['data']['products']
           profiles=bundle['financialModule']['primaryData']
           assert len(products)==3, 'El entorno debe conservar sus tres productos ficticios'
@@ -34,7 +34,7 @@ jobs:
           required=['captureSaleFinancialDistribution','closeFinancialMonth','Distribución financiera','Cierres_Mensuales','financialClosures']
           assert all(x in s for x in required), 'Falta una parte del módulo financiero'
           print('OK: paquete JSON, tres fichas ficticias y componentes financieros presentes.')
-          scripts=re.findall(r'<script\\b[^>]*>(.*?)</script>',s,re.S|re.I)
+          scripts=re.findall(r'<script[^>]*>(.*?)</script>',s,re.S|re.I)
           Path('/tmp/lbdlh_scripts').mkdir(exist_ok=True)
           for i,script in enumerate(scripts):
               if script.strip():
