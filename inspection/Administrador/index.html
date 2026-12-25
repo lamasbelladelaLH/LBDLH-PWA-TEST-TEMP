@@ -63,7 +63,7 @@ function captureSaleFinancialDistribution(sale){
       if(!keys.every(k=>Number.isFinite(Number(result[k]))))throw Error('Resultado financiero incompleto');
       let qty=Number(line.qty)||0;
       if(qty<=0)throw Error('Cantidad inválida');
-      let unit={product:roundFinancial(result.product),indirect:roundFinancial(result.indirect),g50:roundFinancial(result.g50),g30:roundFinancial(result.g30),g20:roundFinancial(result.g20)};
+      let unit={product:roundFinancial(result.product),indirect:roundFinancial(result.indirect),g50:roundFinancial(Math.max(0,result.g50)),g30:roundFinancial(Math.max(0,result.g30)),g20:roundFinancial(Math.max(0,result.g20))};
       let totals={productCost:roundFinancial(unit.product*qty),indirectCost:roundFinancial(unit.indirect*qty),gain50:roundFinancial(unit.g50*qty),gain30:roundFinancial(unit.g30*qty),gain20:roundFinancial(unit.g20*qty)};
       totals.reinvest=roundFinancial(totals.productCost+totals.gain50);
       totals.distributedGain=roundFinancial(totals.gain50+totals.gain30+totals.gain20);
