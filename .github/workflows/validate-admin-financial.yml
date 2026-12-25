@@ -25,7 +25,8 @@ jobs:
           s=p.read_text(encoding='utf-8')
           marker='const LBDLH_INITIAL_BUNDLE = '
           start=s.index(marker)+len(marker)
-          end=s.index(';\\n',start)
+          end=s.index(chr(10),start)
+          if s[end-1]==';': end-=1
           bundle=json.loads(s[start:end])
           products=bundle['data']['products']
           profiles=bundle['financialModule']['primaryData']
