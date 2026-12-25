@@ -1,0 +1,36 @@
+name: Admin financial regression tests
+on:
+  push:
+    branches: [revision-distribucion-admin]
+    paths:
+      - 'inspection/Administrador/**'
+      - 'tests/admin-financial-smoke.mjs'
+      - '.github/workflows/admin-financial-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  admin-financial-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install browser test runtime
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Start isolated demo PWA
+        run: |
+          python3 -m http.server 8000 --directory inspection/Administrador > /tmp/lbdlh-http.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8000/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/lbdlh-http.log
+          exit 1
+      - name: Run financial and document regression suite
+        run: node tests/admin-financial-smoke.mjs
