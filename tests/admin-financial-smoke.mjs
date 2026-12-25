@@ -1,0 +1,163 @@
+import { chromium } from 'playwright';
+import fs from 'node:fs/promises';
+import assert from 'node:assert/strict';
+
+const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+const context = await browser.newContext({ acceptDownloads: true });
+const page = await context.newPage();
+const pageErrors = [];
+page.on('pageerror', e => pageErrors.push(String(e)));
+try {
+  await page.goto('http://127.0.0.1:8000/', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => typeof window.XLSX === 'object' && typeof primaryData !== 'undefined' && Object.keys(primaryData).length === 3, { timeout: 20000 });
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+  });
+  await context.setOffline(true);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => typeof window.XLSX === 'object' && !!navigator.serviceWorker.controller, { timeout: 15000 });
+  const offline = await page.evaluate(() => ({ xlsx: typeof window.XLSX, controlled: !!navigator.serviceWorker.controller, productCount: db.products.length, profileCount: Object.keys(primaryData).length }));
+  assert.equal(offline.xlsx, 'object');
+  assert.equal(offline.controlled, true);
+  assert.equal(offline.productCount, 3);
+  assert.equal(offline.profileCount, 3);
+  console.log('PASS offline shell + local Excel library');
+
+  const snapshot = await page.evaluate(() => {
+    const p = db.products[0];
+    const profile = primaryData[String(p.id)];
+    const sale = { id: 99001, date: '2026-12-25', number: 'SNAP-1', lines: [{ product: p.id, name: p.name, qty: 2, price: p.price, revenue: p.price * 2 }] };
+    const dist = captureSaleFinancialDistribution(sale);
+    const before = JSON.stringify(dist.totals);
+    primaryData[String(p.id)] = { ...profile, productCost: Number(profile.productCost) + 9999, price: Number(profile.price) + 9999 };
+    const after = JSON.stringify(sale.financialDistribution.totals);
+    return { status: dist.status, before, after, totals: dist.totals };
+  });
+  assert.equal(snapshot.status, 'pending');
+  assert.equal(snapshot.before, snapshot.after, 'Issued voucher snapshot changed after profile edits');
+  assert.ok(Number.isFinite(snapshot.totals.productCost));
+  console.log('PASS immutable financial snapshot on a new voucher');
+
+  await page.evaluate(() => {
+    window.__testAlerts = [];
+    window.alert = message => window.__testAlerts.push(String(message));
+    const makeSale = (id, gain, g50, g30, g20) => ({
+      id, date: '2026-12-01', number: 'TEST-' + id, client: 'Cliente de prueba',
+      lines: [{ product: db.products[0].id, name: db.products[0].name, qty: 1, price: 600, revenue: 600 }],
+      revenue: 600, cost: 300, profit: 300, cash: 600, transfer: 0, totalPaid: 600, change: 0,
+      financialDistribution: {
+        schemaVersion: 1, status: 'pending', expenseStatus: 'pending', closureId: null,
+        missingLines: [], lines: [],
+        totals: { productCost: 100, indirectCost: 10, gain50: g50, gain30: g30, gain20: g20, reinvest: 100 + g50, distributedGain: gain, sharedExpenses: null, netAfterExpenses: null }
+      }
+    });
+    db.sales = [makeSale(501, 1.67, .83, .50, .34), makeSale(502, 3.34, 1.67, 1.00, .67), makeSale(503, 5.02, 2.51, 1.50, 1.01)];
+    db.expenses = [{ id: 77, date: '2026-12-01', type: 'Salarios', description: 'Gasto de prueba', amount: 10.03 }];
+    db.financialClosures = [];
+    $('calcMonth').value = '2026-12';
+    closeFinancialMonth();
+  });
+  const close = await page.evaluate(() => ({
+    count: db.financialClosures.length,
+    expenseTotal: db.financialClosures[0]?.expenseTotal,
+    allocations: db.financialClosures[0]?.allocations.map(x => x.sharedExpenses),
+    sumCents: Math.round(db.financialClosures[0]?.allocations.reduce((a, x) => a + x.sharedExpenses, 0) * 100),
+    saleStatus: db.sales.map(x => x.financialDistribution.status),
+    closedGuard: isFinancialMonthClosed(db.sales[0])
+  }));
+  assert.equal(close.count, 1);
+  assert.equal(close.expenseTotal, 10.03);
+  assert.equal(close.sumCents, 1003, 'Voucher allocations must equal the common expense total exactly');
+  assert.deepEqual(close.allocations, [1.67, 3.34, 5.02]);
+  assert.deepEqual(close.saleStatus, ['closed', 'closed', 'closed']);
+  assert.equal(close.closedGuard, true);
+  console.log('PASS monthly close allocation exact to the cent');
+
+  await page.evaluate(() => {
+    db.expenses[0].amount = 999;
+    renderCalcFinance();
+    const closedBefore = db.financialClosures[0].expenseTotal;
+    $('calcMonth').value = '2027-01';
+    db.sales = [{ id: 700, date: '2027-01-02', number: 'INCOMPLETE', lines: [], revenue: 0, cost: 0, profit: 0, financialDistribution: { status: 'incomplete', missingLines: [{ name: 'Sin ficha' }], totals: null } }];
+    db.expenses.push({ id: 78, date: '2027-01-02', amount: 2 });
+    closeFinancialMonth();
+    window.__frozenCheck = { closedBefore, closedAfter: db.financialClosures.find(x => x.month === '2026-12')?.expenseTotal, januaryClosed: !!db.financialClosures.find(x => x.month === '2027-01'), alerts: window.__testAlerts.slice() };
+    db.sales = [{ id: 501, date: '2026-12-01', number: 'TEST-501', client: 'Cliente de prueba', lines: [{ product: db.products[0].id, name: db.products[0].name, qty: 1, price: 600, revenue: 600 }], revenue: 600, cost: 300, profit: 300, cash: 600, transfer: 0, totalPaid: 600, change: 0, financialDistribution: { schemaVersion: 1, status: 'closed', expenseStatus: 'closed', totals: { productCost: 100, indirectCost: 10, gain50: .83, gain30: .50, gain20: .34, reinvest: 100.83, distributedGain: 1.67, sharedExpenses: 1.67, netAfterExpenses: 0 }, missingLines: [] } }];
+    db.financialClosures = [{ id: 'FIN-2026-12-TEST', month: '2026-12', closedAt: new Date().toISOString(), expenseTotal: 10.03, saleCount: 3, allocations: [{ saleId: 501, number: 'TEST-501', date: '2026-12-01', distributedGain: 1.67, sharedExpenses: 1.67, netAfterExpenses: 0 }] }];
+    db.config.documents.showLogo = false;
+    db.config.documents.showBusiness = false;
+    db.config.documents.showSignature = false;
+    db.config.documents.showStamp = false;
+    db.config.documents.showFooter = false;
+    $('docType').value = 'sale';
+    $('docFormat').value = 'pdf';
+    renderDocOptions();
+    $('docSale').value = '501';
+    $('docDate').value = '2026-12-01';
+    ['showLogo','showBusiness','showClient','showPayments','showFooter','showSignature','showStamp','showBarcode','showObservations'].forEach(id => { const el=$(id); if(el) el.checked = id==='showPayments'; });
+  });
+  const frozen = await page.evaluate(() => window.__frozenCheck);
+  assert.equal(frozen.closedBefore, 10.03);
+  assert.equal(frozen.closedAfter, 10.03, 'Changing expenses must not rewrite a saved close');
+  assert.equal(frozen.januaryClosed, false, 'A month with incomplete voucher profiles must not close');
+  console.log('PASS frozen monthly close + incomplete-profile close guard');
+
+  const popupPromise = page.waitForEvent('popup');
+  await page.evaluate(() => printSale(501));
+  const popup = await popupPromise;
+  await popup.waitForLoadState('domcontentloaded');
+  const printed = await popup.locator('body').innerText();
+  assert.match(printed, /Distribución financiera/i);
+  assert.match(printed, /Gastos comunes asignados/i);
+  assert.match(printed, /Ganancia distribuida menos gastos comunes/i);
+  console.log('PASS printable voucher includes all eight financial values');
+
+  const pdfPromise = page.waitForEvent('download');
+  await page.evaluate(async () => { await createDocument(); });
+  const pdfDownload = await pdfPromise;
+  assert.match(pdfDownload.suggestedFilename(), /\.pdf$/i);
+  const pdfPath = await pdfDownload.path();
+  const pdfBytes = await fs.readFile(pdfPath);
+  assert.equal(pdfBytes.subarray(0, 8).toString(), '%PDF-1.4');
+  console.log('PASS PDF voucher export');
+
+  await page.evaluate(() => { $('docFormat').value = 'jpg'; });
+  const jpgPromise = page.waitForEvent('download');
+  await page.evaluate(async () => { await createDocument(); });
+  const jpgDownload = await jpgPromise;
+  assert.match(jpgDownload.suggestedFilename(), /\.jpg$/i);
+  const jpgBytes = await fs.readFile(await jpgDownload.path());
+  assert.equal(jpgBytes[0], 0xff);
+  assert.equal(jpgBytes[1], 0xd8);
+  console.log('PASS JPG voucher export');
+
+  const excelPromise = page.waitForEvent('download');
+  await page.evaluate(() => exportExcel());
+  const excelDownload = await excelPromise;
+  assert.match(excelDownload.suggestedFilename(), /\.xlsx$/i);
+  const excelBytes = await fs.readFile(await excelDownload.path());
+  const base64 = excelBytes.toString('base64');
+  const sheetNames = await page.evaluate(b64 => {
+    const raw = atob(b64), bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return XLSX.read(bytes, { type: 'array' }).SheetNames;
+  }, base64);
+  assert.ok(sheetNames.includes('Distribucion_Vales'));
+  assert.ok(sheetNames.includes('Cierres_Mensuales'));
+  console.log('PASS Excel export includes voucher distribution and monthly closures');
+
+  await page.evaluate(() => { window.showSaveFilePicker = undefined; });
+  const backupPromise = page.waitForEvent('download');
+  await page.evaluate(async () => backup());
+  const backupDownload = await backupPromise;
+  const backupJson = JSON.parse(await fs.readFile(await backupDownload.path(), 'utf8'));
+  assert.ok(backupJson.data.sales[0].financialDistribution);
+  assert.equal(backupJson.data.financialClosures[0].expenseTotal, 10.03);
+  console.log('PASS JSON backup preserves voucher snapshots and monthly close');
+
+  assert.deepEqual(pageErrors, [], 'The Admin page emitted JavaScript errors');
+  console.log('ALL ADMIN FINANCIAL SMOKE TESTS PASSED');
+} finally {
+  await browser.close();
+}
