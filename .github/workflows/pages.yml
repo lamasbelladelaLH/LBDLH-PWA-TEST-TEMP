@@ -83,3 +83,5 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+# Manual redeploy requested for the isolated LBDLH demo PWAs.
