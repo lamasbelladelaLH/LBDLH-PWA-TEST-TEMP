@@ -74,3 +74,5 @@ jobs:
           retention-days: 14
 
 # Re-run validation against the offline-ready Admin branch.
+
+# Revalidate after fixing the voucher line index.
