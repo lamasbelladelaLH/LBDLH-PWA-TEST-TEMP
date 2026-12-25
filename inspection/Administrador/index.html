@@ -71,7 +71,10 @@ function captureSaleFinancialDistribution(sale){
     }catch(e){missing.push({lineIndex,name:line.name||'Producto',reason:e?.message||'No se pudo calcular'})}
   });
   let total=lines.reduce((a,x)=>{for(let k of ['productCost','indirectCost','gain50','gain30','gain20','reinvest','distributedGain'])a[k]=roundFinancial((a[k]||0)+(x.totals[k]||0));return a},{});
-  sale.financialDistribution={schemaVersion:1,capturedAt:new Date().toISOString(),status:missing.length?'incomplete':'pending',lines,missingLines:missing,totals:{productCost:total.productCost||0,indirectCost:total.indirectCost||0,gain50:total.gain50||0,gain30:total.gain30||0,gain20:total.gain20||0,reinvest:total.reinvest||0,distributedGain:total.distributedGain||0,sharedExpenses:null,netAfterExpenses:null},expenseStatus:'pending',closureId:null};
+  // Never create negative distributions on a new voucher. Preserve costs; clamp each profit allocation at zero.
+  total.gain50=roundFinancial(Math.max(0,total.gain50||0));total.gain30=roundFinancial(Math.max(0,total.gain30||0));total.gain20=roundFinancial(Math.max(0,total.gain20||0));total.distributedGain=roundFinancial(total.gain50+total.gain30+total.gain20);total.reinvest=roundFinancial((total.productCost||0)+total.gain50);
+  let noProfit=total.distributedGain<=0;
+  sale.financialDistribution={schemaVersion:1,capturedAt:new Date().toISOString(),status:missing.length?'incomplete':noProfit?'no-profit':'pending',lines,missingLines:missing,totals:{productCost:total.productCost||0,indirectCost:total.indirectCost||0,gain50:total.gain50||0,gain30:total.gain30||0,gain20:total.gain20||0,reinvest:total.reinvest||0,distributedGain:total.distributedGain||0,sharedExpenses:null,netAfterExpenses:null},expenseStatus:'pending',closureId:null};
   return sale.financialDistribution;
 }
 function financialClosureFor(month){return (db.financialClosures||[]).find(x=>x.month===month)||null}
